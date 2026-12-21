@@ -52,7 +52,7 @@ Your phone number, code, and password are sent to Telegram and never saved. Gold
 ## Running on a Synology NAS
 
 1. Copy the project folder to your NAS, for example `/volume1/docker/gold-alert/`
-2. Copy `.env.example` to `.env` in that folder (and set `ADMIN_PASSWORD` if you like)
+2. Copy `.env.example` to `.env` in that folder (and set `ADMIN_PASSWORD` if you like). Make sure the empty `data` folder came along too; Synology won't start the container without it (`mkdir -p data` creates it)
 3. Open **Container Manager**, go to **Project**, click **Create**, and point it at the folder
 4. Start the project and open `http://<your-nas-ip>:1969`
 
