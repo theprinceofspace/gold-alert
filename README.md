@@ -2,7 +2,7 @@
 
 A small self-hosted web app that watches Costco's gold, silver, and platinum listings, compares each price to live spot, and sends a notification to your phone when something hits the premium you're looking for.
 
-It runs as a single Docker container. Setup happens in the browser: no config files to edit beyond an optional password.
+Gold Alert is free and open source, and it runs on your own hardware as a single Docker container. No accounts, subscriptions, or tracking. Setup happens in the browser: no config files to edit beyond an optional password.
 
 ## What it does
 
@@ -15,7 +15,10 @@ It runs as a single Docker container. Setup happens in the browser: no config fi
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) and a [Pushover](https://pushover.net) account (free 30-day trial, then a one-time purchase per platform).
+You need:
+
+- [Docker](https://docs.docker.com/get-docker/)
+- The [Pushover](https://pushover.net) app on your phone, which delivers the alerts. Pushover is a separate service with its own pricing (a free trial, then a small one-time purchase per platform).
 
 ```bash
 git clone https://github.com/theprinceofspace/gold-alert.git
