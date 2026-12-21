@@ -6,6 +6,7 @@ from typing import Optional, List, Any
 import httpx
 
 from backend.config import settings
+from backend import app_settings
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,6 @@ def _costco_url(part_number: str) -> str:
 
 
 async def send_pushover(user_key: str, app_token: str, title: str, message: str, priority: int = 0) -> Optional[str]:
-    from backend import app_settings
     token = app_token or app_settings.pushover_token()
     if not token or not user_key:
         logger.warning("Pushover credentials missing, skipping notification")
@@ -171,7 +171,7 @@ async def notify_restock(db, items: list, spot: dict, source: str = "costco"):
     users = await crud.get_users(db)
 
     for user in users:
-        if not user.alert_enabled or not user.pushover_user_key:
+        if not user.alert_enabled or not app_settings.user_key_for(user):
             continue
 
         for config in user.alert_configs:
@@ -227,7 +227,7 @@ async def notify_restock(db, items: list, spot: dict, source: str = "costco"):
 
                 title, message = _build_message(item, spot, ai_data, pure_data)
                 receipt = await send_pushover(
-                    user.pushover_user_key,
+                    app_settings.user_key_for(user),
                     user.pushover_app_token,
                     title,
                     message,
@@ -258,7 +258,7 @@ async def notify_ai_price(db, item, parsed: dict, spot: dict):
     users = await crud.get_users(db)
 
     for user in users:
-        if not user.alert_enabled or not user.pushover_user_key:
+        if not user.alert_enabled or not app_settings.user_key_for(user):
             continue
 
         for config in user.alert_configs:
@@ -295,7 +295,7 @@ async def notify_ai_price(db, item, parsed: dict, spot: dict):
 
             title, message = _build_message(item, spot, ai_data, pure_data)
             receipt = await send_pushover(
-                user.pushover_user_key,
+                app_settings.user_key_for(user),
                 user.pushover_app_token,
                 title,
                 message,
@@ -342,7 +342,7 @@ async def notify_price_drop(db, drops: list, spot: dict):
     users = await crud.get_users(db)
 
     for user in users:
-        if not user.alert_enabled or not user.pushover_user_key:
+        if not user.alert_enabled or not app_settings.user_key_for(user):
             continue
 
         for config in user.alert_configs:
@@ -364,7 +364,7 @@ async def notify_price_drop(db, drops: list, spot: dict):
 
                 title, message = _build_price_drop_message(item, old_price, new_price, drop_pct, spot)
                 receipt = await send_pushover(
-                    user.pushover_user_key,
+                    app_settings.user_key_for(user),
                     user.pushover_app_token,
                     title,
                     message,

@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Keys stored in the database
 PUSHOVER_APP_TOKEN = "pushover_app_token"
+PUSHOVER_USER_KEY = "pushover_user_key"
 TELEGRAM_API_ID = "telegram_api_id"
 TELEGRAM_API_HASH = "telegram_api_hash"
 TELEGRAM_ACCOUNT = "telegram_account"  # display name of the connected account
@@ -62,6 +63,15 @@ def get(key: str) -> Optional[str]:
 
 def pushover_token() -> Optional[str]:
     return _cache.get(PUSHOVER_APP_TOKEN) or settings.PUSHOVER_APP_TOKEN
+
+
+def pushover_user_key() -> Optional[str]:
+    return _cache.get(PUSHOVER_USER_KEY) or settings.PUSHOVER_USER_KEY
+
+
+def user_key_for(user) -> Optional[str]:
+    """A person's own key if they set one, otherwise the key from Settings."""
+    return (getattr(user, "pushover_user_key", None) or None) or pushover_user_key()
 
 
 def pushover_source() -> Optional[str]:

@@ -10,7 +10,7 @@ Gold Alert is free and open source, and it runs on your own hardware as a single
 - **Calculates the premium over spot** for every item, color coded from "below spot" to 12%+
 - **Shows resale value** using the current highest bid on CollectPure, so you can see estimated profit after fees
 - **Sends phone alerts through Pushover** when an item matches your rules (metal, type, price range, max premium, in stock only), at most once an hour per item
-- **Supports everyone in your household**, each with their own alert rules
+- **Built for one person, with room for more:** add others with their own rules and Pushover accounts if you like
 - **Optional:** dealer buy prices from the "AI - Precious Metals Alerts" Telegram channel
 
 ## Quick start
@@ -29,9 +29,9 @@ docker compose up -d --build
 
 Open **[http://localhost:1969](http://localhost:1969)**. A banner walks you through the rest:
 
-1. **Settings → Push notifications:** paste your Pushover API token (the page shows where to find it)
-2. **Settings → Telegram (optional):** click **Connect Telegram** and follow the three steps
-3. **Alerts panel:** add yourself with your Pushover User Key, pick your rules, and click **Test Push**
+1. **Push notifications:** paste your Pushover User Key and API token (the page shows where to find both), then click **Send test**
+2. **Telegram (optional):** click **Connect Telegram** and follow the three steps
+3. **Choose your alerts:** pick the metals, item types, and maximum premium you care about, then click **Save**
 
 That's it. Prices start loading as soon as the container starts.
 
@@ -62,7 +62,7 @@ Gold Alert uses port **1969** to stay out of the way of other self-hosted apps. 
 
 ## Security
 
-Gold Alert stores each person's Pushover User Key and, if you connect it, a Telegram login session. **Set `ADMIN_PASSWORD` if the app can be reached from anywhere other than your home network.** Without it, anyone who can reach the page can see and change settings. The Settings page shows a reminder until a password is set.
+Gold Alert stores your Pushover keys and, if you connect it, a Telegram login session. **Set `ADMIN_PASSWORD` if the app can be reached from anywhere other than your home network.** Without it, anyone who can reach the page can see and change settings. The Settings page shows a reminder until a password is set.
 
 For access away from home, use a VPN (Tailscale, WireGuard) or an HTTPS reverse proxy rather than opening the port to the internet.
 
@@ -80,11 +80,11 @@ Everything works with the defaults. Optional settings in `.env` (see [`.env.exam
 | `PURE_SELLER_FEE_PCT` | 0.75 | Fee subtracted when estimating resale profit |
 | `HIGH_PRIORITY_PREMIUM_THRESHOLD_PCT` | 3.0 | Premiums at or below this get high-priority alerts |
 
-`PUSHOVER_APP_TOKEN`, `TELEGRAM_API_ID`, and `TELEGRAM_API_HASH` can also be set in `.env` instead of in Settings. Values saved in Settings take priority.
+`PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY`, `TELEGRAM_API_ID`, and `TELEGRAM_API_HASH` can also be set in `.env` instead of in Settings. Values saved in Settings take priority.
 
 ## How alerts are decided
 
-After every Costco refresh (and every new Telegram post), each person's rules are checked:
+After every Costco refresh (and every new Telegram post), your alert rules are checked:
 
 1. Does the item match the metal, type, and price filters?
 2. Is it in stock (if "in stock only" is on)?

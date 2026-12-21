@@ -70,23 +70,45 @@ function PushoverCard({ status, onChange }) {
   const p = status.pushover
   const [editing, setEditing] = useState(!p.configured)
   const [token, setToken] = useState('')
+  const [userKey, setUserKey] = useState('')
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   const [msg, setMsg] = useState(null)
 
   useEffect(() => { if (!p.configured) setEditing(true) }, [p.configured])
 
+  // Only send fields the person typed into, so "Change" can update just one
   const save = async () => {
+    const body = {}
+    if (token.trim()) body.app_token = token
+    if (userKey.trim()) body.user_key = userKey
     setBusy(true); setMsg(null)
     try {
-      await api('PUT', '/api/setup/pushover', { app_token: token })
-      setToken(''); setEditing(false)
-      setMsg({ ok: true, text: status.has_user_with_key
-        ? 'Saved. Use Test Push in the alerts panel to check it.'
-        : 'Saved. Next, add yourself in the alerts panel with your Pushover User Key.' })
+      const res = await api('PUT', '/api/setup/pushover', body)
+      setToken(''); setUserKey('')
+      if (res.configured) {
+        setEditing(false)
+        setMsg({ ok: true, text: 'Saved. Click Send test to make sure it reaches your phone.' })
+      } else {
+        setMsg({ ok: true, text: 'Saved. Add the other value to finish.' })
+      }
       onChange()
     } catch (e) { setMsg({ ok: false, text: e.message }) }
     setBusy(false)
   }
+
+  const test = async () => {
+    setTesting(true); setMsg(null)
+    try {
+      await api('POST', '/api/setup/pushover/test')
+      setMsg({ ok: true, text: 'Test sent. Check your phone.' })
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+    setTesting(false)
+  }
+
+  const needToken = !p.token_set
+  const needKey = !p.user_key_set
+  const canSave = (token.trim() || userKey.trim()) && !busy
 
   return (
     <div style={s.card}>
@@ -94,30 +116,49 @@ function PushoverCard({ status, onChange }) {
         <h2 style={s.h2}>1. Push notifications (Pushover)</h2>
         <span style={s.badge(p.configured ? 'ok' : 'warn')}>{p.configured ? 'Set up' : 'Needed'}</span>
       </div>
-      <p style={s.sub}>Gold Alert sends alerts to your phone through Pushover. You need this once for the whole app.</p>
+      <p style={s.sub}>Gold Alert sends alerts to your phone through the Pushover app. It needs two values from your Pushover account.</p>
 
       {editing ? (
         <>
           <ol style={s.ol}>
-            <li>Sign in at <a style={s.link} href="https://pushover.net" target="_blank" rel="noreferrer">pushover.net</a> (and install the Pushover app on your phone)</li>
-            <li>Click <b>Create an Application/API Token</b>, name it "Gold Alert", and create it</li>
-            <li>Copy the <b>API Token/Key</b> and paste it below</li>
+            <li>Install the Pushover app on your phone and sign in at <a style={s.link} href="https://pushover.net" target="_blank" rel="noreferrer">pushover.net</a></li>
+            <li>Your <b>User Key</b> is shown at the top of the pushover.net dashboard</li>
+            <li>For the <b>API token</b>, click <b>Create an Application/API Token</b> at the bottom of the dashboard, name it "Gold Alert", and copy its token</li>
           </ol>
-          <Field label="Pushover API token" value={token} onChange={e => setToken(e.target.value)}
-            placeholder="30 letters and numbers" autoComplete="off" spellCheck={false} />
+          <Field
+            label="Your User Key"
+            value={userKey} onChange={e => setUserKey(e.target.value)}
+            placeholder={p.user_key_set ? `Saved (${p.user_key_masked}). Leave blank to keep it.` : '30 letters and numbers'}
+            autoComplete="off" spellCheck={false}
+          />
+          <Field
+            label="API token"
+            value={token} onChange={e => setToken(e.target.value)}
+            placeholder={p.token_set ? `Saved (${p.token_masked}). Leave blank to keep it.` : '30 letters and numbers'}
+            autoComplete="off" spellCheck={false}
+            onKeyDown={e => { if (e.key === 'Enter' && canSave) save() }}
+          />
           <div style={s.row}>
-            <button style={{ ...s.btn, ...s.primary }} disabled={busy || !token.trim()} onClick={save}>
+            <button style={{ ...s.btn, ...s.primary }} disabled={!canSave} onClick={save}>
               {busy ? 'Saving…' : 'Save'}
             </button>
-            {p.configured && <button style={{ ...s.btn, ...s.secondary }} onClick={() => setEditing(false)}>Cancel</button>}
+            {p.configured && <button style={{ ...s.btn, ...s.secondary }} onClick={() => { setEditing(false); setMsg(null) }}>Cancel</button>}
+            {(needToken || needKey) && !(needToken && needKey) && (
+              <span style={{ fontSize: '12px', color: '#94a3b8' }}>Still needed: {needToken ? 'API token' : 'User Key'}</span>
+            )}
           </div>
         </>
       ) : (
-        <div style={s.row}>
-          <span style={{ fontSize: '13px', color: '#cbd5e1', fontFamily: 'monospace' }}>{p.token_masked}</span>
-          {p.source === 'env' && <span style={{ fontSize: '12px', color: '#64748b' }}>(from .env)</span>}
-          <button style={{ ...s.btn, ...s.secondary }} onClick={() => setEditing(true)}>Change</button>
-        </div>
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: '13px', color: '#cbd5e1' }}>
+            <span style={{ color: '#64748b' }}>User Key</span><span style={{ fontFamily: 'monospace' }}>{p.user_key_masked}</span>
+            <span style={{ color: '#64748b' }}>API token</span><span style={{ fontFamily: 'monospace' }}>{p.token_masked}</span>
+          </div>
+          <div style={s.row}>
+            <button style={{ ...s.btn, ...s.primary }} disabled={testing} onClick={test}>{testing ? 'Sending…' : 'Send test'}</button>
+            <button style={{ ...s.btn, ...s.secondary }} onClick={() => { setEditing(true); setMsg(null) }}>Change</button>
+          </div>
+        </>
       )}
       <Message msg={msg} />
     </div>
@@ -298,7 +339,12 @@ export default function Settings({ onStatusChange, onOpenAlerts }) {
     onStatusChange?.()
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    const onSaved = () => load()
+    window.addEventListener('goldalert:alerts-saved', onSaved)
+    return () => window.removeEventListener('goldalert:alerts-saved', onSaved)
+  }, [])
 
   if (error) return <div style={s.msg(false)}>{error}</div>
   if (!status) return <div style={{ color: '#475569', padding: '40px', textAlign: 'center' }}>Loading…</div>
@@ -314,17 +360,18 @@ export default function Settings({ onStatusChange, onOpenAlerts }) {
       <PushoverCard status={status} onChange={load} />
       <TelegramCard status={status} onChange={load} />
       <div style={s.card}>
-        <h2 style={s.h2}>3. Your alerts</h2>
+        <div style={s.cardHead}>
+          <h2 style={s.h2}>3. Choose your alerts</h2>
+          <span style={s.badge(status.alerts_configured ? 'ok' : 'warn')}>{status.alerts_configured ? 'Set up' : 'Needed'}</span>
+        </div>
         <p style={s.sub}>
-          In the alerts panel, click <b>+ New User</b>, paste your Pushover <b>User Key</b> (shown at the top of your
-          pushover.net dashboard), pick what you want to hear about, and click <b>Save</b>. Then try <b>Test Push</b>.
-          Everyone in your household can add their own user.
+          Pick the metals, item types, and maximum premium you care about, then click <b>Save</b>. You'll only be
+          notified about items that match.
         </p>
         <div style={s.row}>
-          <button style={{ ...s.btn, ...(status.has_user_with_key ? s.secondary : s.primary) }} onClick={onOpenAlerts}>
-            Open alerts panel
+          <button style={{ ...s.btn, ...(status.alerts_configured ? s.secondary : s.primary) }} onClick={onOpenAlerts}>
+            {status.alerts_configured ? 'Edit alerts' : 'Choose alerts'}
           </button>
-          {status.has_user_with_key && <span style={s.badge('ok')}>Set up</span>}
         </div>
       </div>
     </div>

@@ -118,11 +118,19 @@ export default function AlertConfig() {
   const loadUsers = async () => {
     try {
       const r = await fetch('/api/users')
-      if (r.ok) setUsers(await r.json())
+      if (r.ok) {
+        const list = await r.json()
+        setUsers(list)
+        return list
+      }
     } catch {}
+    return []
   }
 
-  useEffect(() => { loadUsers() }, [])
+  // Most installs have one person: open their alerts straight away
+  useEffect(() => {
+    loadUsers().then(list => { if (list.length > 0) selectUser(list[0]) })
+  }, [])
 
   const selectUser = (user) => {
     setSelectedId(user.id)
@@ -204,7 +212,10 @@ export default function AlertConfig() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(cfgPayload),
       })
-      if (cr.ok) { setStatus('saved'); await loadUsers() }
+      if (cr.ok) {
+        setStatus('saved'); await loadUsers()
+        window.dispatchEvent(new Event('goldalert:alerts-saved'))
+      }
       else setStatus('error')
     } catch { setStatus('error') }
     setTimeout(() => setStatus(''), 3000)
@@ -216,7 +227,8 @@ export default function AlertConfig() {
     setSelectedId(null)
     setForm({ username: '', pushover_user_key: '', pushover_app_token: '' })
     setConfig(defaultConfig())
-    await loadUsers()
+    const list = await loadUsers()
+    if (list.length > 0) selectUser(list[0])
   }
 
   const sendTest = async () => {
@@ -238,68 +250,53 @@ export default function AlertConfig() {
 
   return (
     <div style={s.panel}>
-      <div style={s.section}>
-        <div style={s.label}>Users</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          {users.map(u => (
-            <div
-              key={u.id}
-              style={{
-                ...s.userItem,
-                background: u.id === selectedId ? '#1d4ed8' : '#1e293b',
-                color: u.id === selectedId ? '#fff' : '#94a3b8',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-              onClick={() => selectUser(u)}
-            >
-              <span>{u.username}</span>
-              <span style={{ fontSize: '11px', color: u.id === selectedId ? 'rgba(255,255,255,0.6)' : '#475569' }}>
-                {u.id === selectedId ? 'editing' : 'edit →'}
-              </span>
-              {!u.alert_enabled && <span style={{ color: '#475569', fontSize: '11px' }}>(off)</span>}
-            </div>
-          ))}
-        </div>
-        {creating ? (
-          <div style={s.row}>
-            <input
-              style={{ ...s.input, flex: 1 }}
-              placeholder="Username"
-              value={newUsername}
-              onChange={e => setNewUsername(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && createUser()}
-              autoFocus
-            />
-            <button style={{ ...s.btn, ...s.btnPrimary }} onClick={createUser} disabled={addingUser}>{addingUser ? '…' : 'Add'}</button>
-            <button style={{ ...s.btn, ...s.btnSecondary }} onClick={() => setCreating(false)}>Cancel</button>
+      {users.length > 1 && (
+        <div style={s.section}>
+          <div style={s.label}>People</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {users.map(u => (
+              <div
+                key={u.id}
+                style={{
+                  ...s.userItem,
+                  background: u.id === selectedId ? '#1d4ed8' : '#1e293b',
+                  color: u.id === selectedId ? '#fff' : '#94a3b8',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+                onClick={() => selectUser(u)}
+              >
+                <span>{u.username}</span>
+                <span style={{ fontSize: '11px', color: u.id === selectedId ? 'rgba(255,255,255,0.6)' : '#475569' }}>
+                  {u.id === selectedId ? 'editing' : 'edit →'}
+                </span>
+                {!u.alert_enabled && <span style={{ color: '#475569', fontSize: '11px' }}>(off)</span>}
+              </div>
+            ))}
           </div>
-        ) : (
-          <button style={{ ...s.btn, ...s.btnSecondary }} onClick={() => setCreating(true)}>+ New User</button>
-        )}
-      </div>
+        </div>
+      )}
 
       {selectedId && (
         <>
-          <div style={s.divider} />
+          {users.length > 1 && <div style={s.divider} />}
 
-          <div style={s.section}>
-            <div style={s.label}>Your Pushover User Key</div>
-            <input
-              style={s.input}
-              placeholder="Shown at the top of your pushover.net dashboard"
-              value={form.pushover_user_key}
-              onChange={e => setForm(f => ({ ...f, pushover_user_key: e.target.value }))}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-              This is your personal key, not the app's API token (that one goes in Settings).
+          {users.length > 1 && (
+            <div style={s.section}>
+              <div style={s.label}>Send {form.username}'s alerts to (optional)</div>
+              <input
+                style={s.input}
+                placeholder="Their Pushover User Key; blank uses the key in Settings"
+                value={form.pushover_user_key}
+                onChange={e => setForm(f => ({ ...f, pushover_user_key: e.target.value }))}
+                autoComplete="off"
+                spellCheck={false}
+              />
             </div>
-          </div>
+          )}
 
-          <div style={s.divider} />
+          {users.length > 1 && <div style={s.divider} />}
 
           <div style={s.section}>
             <div style={s.label}>Alert Thresholds</div>
@@ -389,10 +386,12 @@ export default function AlertConfig() {
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button style={{ ...s.btn, ...s.btnPrimary, flex: 1 }} onClick={saveUser}>Save</button>
-            <button style={{ ...s.btn, ...s.btnSuccess }} onClick={sendTest}>
-              {testStatus === 'sending' ? 'Sending…' : testStatus === 'sent' ? 'Sent!' : testStatus === 'error' ? 'Failed' : 'Test Push'}
-            </button>
-            <button style={{ ...s.btn, ...s.btnDanger }} onClick={deleteUser}>Delete</button>
+            {users.length > 1 && (
+              <button style={{ ...s.btn, ...s.btnSuccess }} onClick={sendTest}>
+                {testStatus === 'sending' ? 'Sending…' : testStatus === 'sent' ? 'Sent!' : testStatus === 'error' ? 'Failed' : 'Test Push'}
+              </button>
+            )}
+            {users.length > 1 && <button style={{ ...s.btn, ...s.btnDanger }} onClick={deleteUser}>Delete</button>}
           </div>
 
           {status && (
@@ -401,6 +400,29 @@ export default function AlertConfig() {
             </div>
           )}
         </>
+      )}
+
+      <div style={s.divider} />
+      {creating ? (
+        <div style={s.row}>
+          <input
+            style={{ ...s.input, flex: 1 }}
+            placeholder="Name"
+            value={newUsername}
+            onChange={e => setNewUsername(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && createUser()}
+            autoFocus
+          />
+          <button style={{ ...s.btn, ...s.btnPrimary }} onClick={createUser} disabled={addingUser}>{addingUser ? '…' : 'Add'}</button>
+          <button style={{ ...s.btn, ...s.btnSecondary }} onClick={() => setCreating(false)}>Cancel</button>
+        </div>
+      ) : (
+        <button
+          style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '12px', textAlign: 'left', padding: 0 }}
+          onClick={() => setCreating(true)}
+        >
+          + Add another person with their own alerts
+        </button>
       )}
     </div>
   )

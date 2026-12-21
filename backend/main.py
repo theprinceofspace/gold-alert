@@ -40,6 +40,10 @@ async def lifespan(app: FastAPI):
     await init_db()
     async with AsyncSessionLocal() as db:
         await app_settings.load(db)
+        # Most installs are for one person: start with a ready-made user so
+        # the alerts panel goes straight to choosing what to be alerted about.
+        if not await crud.get_users(db):
+            await crud.create_user(db, "Me")
 
     setup_scheduler(app_state, AsyncSessionLocal)
     start_scheduler()
@@ -319,10 +323,11 @@ async def test_alert(user_id: int, db: AsyncSession = Depends(get_db)):
     user = await crud.get_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    if not user.pushover_user_key:
-        raise HTTPException(status_code=400, detail="User has no Pushover key")
+    key = app_settings.user_key_for(user)
+    if not key:
+        raise HTTPException(status_code=400, detail="Add your Pushover User Key in Settings first")
     from backend.notifier import send_test_notification
-    ok = await send_test_notification(user.pushover_user_key, user.pushover_app_token)
+    ok = await send_test_notification(key, user.pushover_app_token)
     return {"success": ok}
 
 
@@ -465,8 +470,9 @@ async def get_status(db: AsyncSession = Depends(get_db)):
 # Secrets are write-only: the API returns whether they're set and a masked
 # hint, never the values themselves.
 
-class PushoverTokenIn(BaseModel):
+class PushoverIn(BaseModel):
     app_token: Optional[str] = None
+    user_key: Optional[str] = None
 
 
 class TelegramCredentialsIn(BaseModel):
@@ -496,26 +502,68 @@ async def setup_status(db: AsyncSession = Depends(get_db)):
     return {
         "admin_password_set": bool(settings.ADMIN_PASSWORD),
         "pushover": {
-            "configured": bool(app_settings.pushover_token()),
+            "configured": bool(app_settings.pushover_token() and app_settings.pushover_user_key()),
+            "token_set": bool(app_settings.pushover_token()),
+            "user_key_set": bool(app_settings.pushover_user_key()),
             "source": app_settings.pushover_source(),
             "token_masked": app_settings.mask(app_settings.pushover_token()),
+            "user_key_masked": app_settings.mask(app_settings.pushover_user_key()),
         },
         "has_users": len(users) > 0,
-        "has_user_with_key": any(u.pushover_user_key for u in users),
+        "alerts_configured": any(u.alert_configs for u in users),
         "telegram": telegram_auth.status(app_state),
     }
 
 
-@app.put("/api/setup/pushover")
-async def save_pushover(body: PushoverTokenIn, db: AsyncSession = Depends(get_db)):
-    token = (body.app_token or "").strip()
-    if token and (len(token) != 30 or not token.isalnum()):
+def _check_pushover_value(value: str, what: str, where: str):
+    if len(value) != 30 or not value.isalnum():
         raise HTTPException(
             status_code=400,
-            detail="That doesn't look like a Pushover API token. It's 30 letters and numbers, shown on your application's page at pushover.net.",
+            detail=f"That doesn't look like a Pushover {what}. It's 30 letters and numbers, {where}.",
         )
-    await app_settings.save(db, {app_settings.PUSHOVER_APP_TOKEN: token or None})
-    return {"ok": True, "configured": bool(app_settings.pushover_token())}
+
+
+@app.put("/api/setup/pushover")
+async def save_pushover(body: PushoverIn, db: AsyncSession = Depends(get_db)):
+    """Save whichever of app_token / user_key were sent. An empty string clears one."""
+    updates = {}
+    if "app_token" in body.model_fields_set:
+        token = (body.app_token or "").strip()
+        if token:
+            _check_pushover_value(token, "API token", "shown on your application's page at pushover.net")
+        updates[app_settings.PUSHOVER_APP_TOKEN] = token or None
+    if "user_key" in body.model_fields_set:
+        key = (body.user_key or "").strip()
+        if key:
+            _check_pushover_value(key, "User Key", "shown at the top of your pushover.net dashboard")
+        updates[app_settings.PUSHOVER_USER_KEY] = key or None
+    if updates:
+        await app_settings.save(db, updates)
+    return {"ok": True, "configured": bool(app_settings.pushover_token() and app_settings.pushover_user_key())}
+
+
+@app.post("/api/setup/pushover/test")
+async def test_pushover():
+    """Send a test notification with the values from Settings and report Pushover's answer."""
+    import httpx
+    token, key = app_settings.pushover_token(), app_settings.pushover_user_key()
+    if not token or not key:
+        raise HTTPException(status_code=400, detail="Save your API token and User Key first.")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post("https://api.pushover.net/1/messages.json", data={
+                "token": token, "user": key,
+                "title": "Gold Alert: Test",
+                "message": "It works! Gold Alert can send you notifications.",
+            })
+        data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    except Exception as e:
+        logger.warning(f"Pushover test failed: {e}")
+        raise HTTPException(status_code=502, detail="Couldn't reach Pushover. Check that this server has internet access.")
+    if resp.status_code == 200 and data.get("status") == 1:
+        return {"ok": True}
+    errors = data.get("errors") or [f"Pushover returned HTTP {resp.status_code}"]
+    raise HTTPException(status_code=400, detail="Pushover said: " + "; ".join(errors))
 
 
 @app.put("/api/setup/telegram/credentials")

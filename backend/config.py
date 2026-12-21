@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/goldbot.db"
 
     PUSHOVER_APP_TOKEN: Optional[str] = None
+    PUSHOVER_USER_KEY: Optional[str] = None
 
     TELEGRAM_API_ID: Optional[int] = None
     TELEGRAM_API_HASH: Optional[str] = None
@@ -25,7 +26,7 @@ class Settings(BaseSettings):
             return None
         return v
 
-    @field_validator("TELEGRAM_API_HASH", "PUSHOVER_APP_TOKEN", mode="before")
+    @field_validator("TELEGRAM_API_HASH", "PUSHOVER_APP_TOKEN", "PUSHOVER_USER_KEY", mode="before")
     @classmethod
     def empty_str_to_none_str(cls, v):
         return None if v == "" else v

@@ -444,7 +444,7 @@ export default function App() {
         {!isMobile && sidebarOpen && (
           <aside style={styles.sidebar(false)}>
             <div style={{ fontSize: '12px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '12px' }}>
-              Alert Config
+              Your Alerts
             </div>
             <AlertConfig />
           </aside>
