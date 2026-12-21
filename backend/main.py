@@ -627,4 +627,9 @@ if os.path.isdir(STATIC_DIR):
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+        # Never cache the page itself, so browsers pick up new versions right
+        # after an update. The scripts it loads have unique names per build.
+        return FileResponse(
+            os.path.join(STATIC_DIR, "index.html"),
+            headers={"Cache-Control": "no-cache"},
+        )
