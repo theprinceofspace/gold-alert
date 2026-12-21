@@ -18,7 +18,7 @@ Gold Alert is free and open source, and it runs on your own hardware as a single
 You need:
 
 - [Docker](https://docs.docker.com/get-docker/)
-- The [Pushover](https://pushover.net) app on your phone, which delivers the alerts. Pushover is a separate service with its own pricing (a free trial, then a small one-time purchase per platform).
+- The [Pushover](https://pushover.net) app on your phone, which delivers the alerts
 
 ```bash
 git clone https://github.com/theprinceofspace/gold-alert.git
