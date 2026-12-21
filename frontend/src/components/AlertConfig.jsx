@@ -285,19 +285,18 @@ export default function AlertConfig() {
           <div style={s.divider} />
 
           <div style={s.section}>
-            <div style={s.label}>Pushover Credentials</div>
+            <div style={s.label}>Your Pushover User Key</div>
             <input
               style={s.input}
-              placeholder="User Key"
+              placeholder="Shown at the top of your pushover.net dashboard"
               value={form.pushover_user_key}
               onChange={e => setForm(f => ({ ...f, pushover_user_key: e.target.value }))}
+              autoComplete="off"
+              spellCheck={false}
             />
-            <input
-              style={s.input}
-              placeholder="App Token (leave blank to use global)"
-              value={form.pushover_app_token}
-              onChange={e => setForm(f => ({ ...f, pushover_app_token: e.target.value }))}
-            />
+            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
+              This is your personal key, not the app's API token (that one goes in Settings).
+            </div>
           </div>
 
           <div style={s.divider} />
