@@ -1,0 +1,14 @@
+services:
+  gold-alert:
+    build: .
+    container_name: gold-alert
+    ports:
+      - "1969:1969"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:////app/data/goldbot.db
+      - TELEGRAM_SESSION_PATH=/app/data/telegram.session
+    restart: unless-stopped
