@@ -3,7 +3,8 @@ import { useState, useEffect } from 'react'
 const styles = {
   badge: {
     display: 'flex',
-    gap: '16px',
+    flexWrap: 'wrap',
+    gap: '6px 16px',
     alignItems: 'center',
     fontSize: '13px',
     color: '#94a3b8',

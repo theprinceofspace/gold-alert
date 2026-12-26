@@ -118,16 +118,15 @@ function aiAgeStyle(lastSeen) {
 function getValue(item, col) {
   switch (col) {
     case 'product_name': return item.product_name?.toLowerCase() ?? ''
-    case 'metal': return (item.metal ?? '') + (item.item_type ?? '')
     case 'last_price': return item.last_price ?? -Infinity
     case 'ai_price': return item.ai_price ?? -Infinity
-    case 'profit_usd': return item.profit_usd ?? -Infinity
-    case 'pure_profit_usd': return item.pure_profit_usd ?? -Infinity
+    case 'profit_pct': return item.profit_pct ?? -Infinity
+    case 'pure_profit_pct': return item.pure_profit_pct ?? -Infinity
+    case 'pure_net_proceeds': return item.pure_net_proceeds ?? -Infinity
     case 'spot_value_usd': return item.spot_value_usd ?? -Infinity
     case 'premium_pct': return item.premium_pct ?? Infinity
     case 'ai_premium_pct': return item.ai_premium_pct ?? Infinity
     case 'in_stock': return item.in_stock ? 0 : 1
-    case 'last_checked': return item.last_checked ?? ''
     default: return ''
   }
 }
@@ -142,14 +141,74 @@ function sortItems(items, col, dir) {
   })
 }
 
+// Higher is better for these, so they sort best-first on the first click.
+const DESC_FIRST = new Set(['pure_profit_pct', 'profit_pct', 'pure_net_proceeds'])
+
+/* How good a resale deal is, judged against the Min Resale % alert setting
+   (or break-even if none is set). */
+function dealColor(pct, threshold) {
+  if (pct == null) return '#475569'
+  const line = threshold ?? 0
+  if (pct >= line) return '#4ade80'
+  if (pct >= line - 1) return '#facc15'
+  return '#f87171'
+}
+
 function SortIndicator({ active, dir }) {
   if (!active) return <span style={{ opacity: 0.2, marginLeft: '4px' }}>↕</span>
   return <span style={{ marginLeft: '4px', color: '#93c5fd' }}>{dir === 'asc' ? '↑' : '↓'}</span>
 }
 
-export default function ItemTable({ items }) {
-  const [sortCol, setSortCol] = useState('in_stock')
-  const [sortDir, setSortDir] = useState('asc')
+function costcoUrl(item) {
+  return `https://www.costco.com/.product.${item.part_number}.html`
+}
+
+function ResalePct({ pct, usd, threshold, big = true }) {
+  if (pct == null) return <span style={{ color: '#334155' }}>—</span>
+  const color = dealColor(pct, threshold)
+  return (
+    <div>
+      <div style={{ color, fontWeight: 700, fontSize: big ? '16px' : '13px', lineHeight: 1.2 }}>{fmtPct(pct)}</div>
+      {usd != null && <div style={{ color: '#64748b', fontSize: '11px' }}>{usd >= 0 ? '+' : ''}{fmt(usd)}</div>}
+    </div>
+  )
+}
+
+function DealCard({ item, threshold }) {
+  const good = item.in_stock && item.pure_profit_pct != null && item.pure_profit_pct >= (threshold ?? 0)
+  return (
+    <a href={costcoUrl(item)} target="_blank" rel="noopener noreferrer" style={{
+      display: 'block', textDecoration: 'none', color: 'inherit',
+      padding: '12px', borderRadius: '10px', marginBottom: '8px',
+      background: item.in_stock ? 'rgba(30,41,59,0.55)' : 'rgba(15,23,42,0.6)',
+      border: `1px solid ${good ? 'rgba(74,222,128,0.5)' : '#1e293b'}`,
+      opacity: item.in_stock ? 1 : 0.7,
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'flex-start' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: '#e2e8f0', fontSize: '14px', fontWeight: 500, lineHeight: 1.3 }}>{item.product_name}</div>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px', flexWrap: 'wrap' }}>
+            <MetalBadge metal={item.metal} itemType={item.item_type} />
+            <StockBadge inStock={item.in_stock} lastInStock={item.last_in_stock} />
+          </div>
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <ResalePct pct={item.pure_profit_pct} usd={item.pure_profit_usd} threshold={threshold} />
+          <div style={{ color: '#475569', fontSize: '10px', marginTop: '2px' }}>vs Pure</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: '16px', marginTop: '10px', fontSize: '12px', color: '#94a3b8' }}>
+        <span><span style={{ color: '#64748b' }}>Costco </span>{fmt(item.last_price)}</span>
+        <span><span style={{ color: '#64748b' }}>Pure net </span>{fmt(item.pure_net_proceeds)}</span>
+        <span style={{ color: premiumColor(item.premium_pct) }}><span style={{ color: '#64748b' }}>Prem </span>{fmtPct(item.premium_pct)}</span>
+      </div>
+    </a>
+  )
+}
+
+export default function ItemTable({ items, threshold = null, isMobile = false }) {
+  const [sortCol, setSortCol] = useState('pure_profit_pct')
+  const [sortDir, setSortDir] = useState('desc')
   const [showExtra, setShowExtra] = useState(false)
 
   if (!items.length) {
@@ -165,153 +224,119 @@ export default function ItemTable({ items }) {
       setSortDir(d => d === 'asc' ? 'desc' : 'asc')
     } else {
       setSortCol(col)
-      setSortDir('asc')
+      setSortDir(DESC_FIRST.has(col) ? 'desc' : 'asc')
     }
+  }
+
+  // In stock first, then by the chosen column.
+  const sorted = sortItems(items, sortCol, sortDir).sort((a, b) => (b.in_stock ? 1 : 0) - (a.in_stock ? 1 : 0))
+  const hasDealer = items.some(i => i.ai_price != null)
+  const lineNote = threshold != null
+    ? `Green = beats your ${fmtPct(threshold)} Min Resale %; yellow = within 1% of it.`
+    : 'Green = at or above break-even. Set Min Resale % in your alerts to change the line.'
+
+  if (isMobile) {
+    return (
+      <div>
+        <div style={{ color: '#475569', fontSize: '11px', marginBottom: '8px' }}>{lineNote} Tap a card to open it on Costco.</div>
+        {sorted.map(item => <DealCard key={item.id} item={item} threshold={threshold} />)}
+      </div>
+    )
   }
 
   function th(label, col, extra = {}) {
     const active = sortCol === col
     return (
-      <th
-        style={{ ...COL.th, ...extra, color: active ? '#93c5fd' : '#64748b' }}
-        onClick={() => handleSort(col)}
-      >
+      <th style={{ ...COL.th, ...extra, color: active ? '#93c5fd' : '#64748b' }} onClick={() => handleSort(col)}>
         {label}<SortIndicator active={active} dir={sortDir} />
       </th>
     )
   }
 
-  const sorted = sortItems(items, sortCol, sortDir)
-
   return (
     <div style={{ overflowX: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '12px' }}>
+        <span style={{ color: '#475569', fontSize: '11px' }}>{lineNote}</span>
         <button
           onClick={() => setShowExtra(x => !x)}
           style={{
             background: 'none', border: '1px solid #1e293b', borderRadius: '5px',
             color: showExtra ? '#93c5fd' : '#475569', cursor: 'pointer',
-            padding: '2px 8px', fontSize: '11px',
+            padding: '2px 8px', fontSize: '11px', flexShrink: 0,
           }}
         >
           {showExtra ? 'Fewer columns' : 'More columns'}
         </button>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: showExtra ? '1350px' : '1050px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '820px' }}>
         <thead>
           <tr style={{ background: '#0f172a' }}>
             {th('Product', 'product_name')}
-            {th('Metal/Type', 'metal')}
-            {th('Costco Price', 'last_price', { textAlign: 'right' })}
-            {th('AI Price', 'ai_price', { textAlign: 'right' })}
-            {th('AI P/L', 'profit_usd', { textAlign: 'right' })}
-            {th('Pure Net', 'pure_profit_usd', { textAlign: 'right' })}
-            {th('Pure P/L', 'pure_profit_usd', { textAlign: 'right' })}
+            {th('Costco', 'last_price', { textAlign: 'right' })}
+            {th('Resale vs Pure', 'pure_profit_pct', { textAlign: 'right' })}
+            {th('Pure Net', 'pure_net_proceeds', { textAlign: 'right' })}
+            {hasDealer && th('Dealer', 'ai_price', { textAlign: 'right' })}
+            {hasDealer && th('vs Dealer', 'profit_pct', { textAlign: 'right' })}
             {showExtra && th('Spot Value', 'spot_value_usd', { textAlign: 'right' })}
-            {th('Costco Prem', 'premium_pct')}
-            {showExtra && th('AI Prem', 'ai_premium_pct')}
+            {th('Premium', 'premium_pct')}
+            {showExtra && hasDealer && th('Dealer Prem', 'ai_premium_pct')}
             {th('Stock', 'in_stock')}
-            {th('Last Checked', 'last_checked', { whiteSpace: 'nowrap', minWidth: '130px' })}
           </tr>
         </thead>
         <tbody>
-          {sorted.map(item => (
-            <tr key={item.id} style={{ background: item.in_stock ? 'rgba(30,41,59,0.4)' : 'transparent' }}>
-              <td style={{ ...COL.td, maxWidth: '280px' }}>
-                <a
-                  href={`https://www.costco.com/.product.${item.part_number}.html`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: '#93c5fd', textDecoration: 'none', fontSize: '13px', lineHeight: 1.3 }}
-                >
-                  {item.product_name}
-                </a>
-                {item.weight_oz && (
-                  <div style={{ color: '#475569', fontSize: '11px', marginTop: '2px' }}>
-                    {fmtOz(item.weight_oz)}
-                  </div>
-                )}
-              </td>
-              <td style={COL.td}>
-                <MetalBadge metal={item.metal} itemType={item.item_type} />
-              </td>
-              <td style={{ ...COL.td, textAlign: 'right', color: '#e2e8f0', fontWeight: 500 }}>
-                {fmt(item.last_price)}
-              </td>
-              <td style={{ ...COL.td, textAlign: 'right' }}>
-                {item.ai_price ? (
-                  <span style={{ color: item.ai_current_status === 'stale' ? '#475569' : '#a5f3fc' }}>
-                    {fmt(item.ai_price)}
-                  </span>
-                ) : (
-                  <span style={{ color: '#334155' }}>—</span>
-                )}
-                {item.ai_last_seen && (
-                  <div style={{ ...aiAgeStyle(item.ai_last_seen), fontSize: '10px' }}>
-                    {item.ai_current_status === 'stale' ? '⚠ ' : ''}{fmtDate(item.ai_last_seen)}
-                  </div>
-                )}
-              </td>
-              <td style={{ ...COL.td, textAlign: 'right' }}>
-                {item.profit_usd != null ? (
-                  <div>
-                    <span style={{ color: item.profit_usd >= 0 ? '#4ade80' : '#f87171', fontWeight: 600 }}>
-                      {item.profit_usd >= 0 ? '+' : ''}{fmt(item.profit_usd)}
-                    </span>
-                    <div style={{ color: item.profit_pct >= 0 ? '#4ade80' : '#f87171', fontSize: '11px' }}>
-                      {fmtPct(item.profit_pct)}
-                    </div>
-                  </div>
-                ) : (
-                  <span style={{ color: '#334155' }}>—</span>
-                )}
-              </td>
-              <td style={{ ...COL.td, textAlign: 'right' }}>
-                {item.pure_net_proceeds != null ? (
-                  <a
-                    href={item.pure_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: '#67e8f9', textDecoration: 'none', fontWeight: 500 }}
-                  >
-                    {fmt(item.pure_net_proceeds)}
+          {sorted.map(item => {
+            const good = item.in_stock && item.pure_profit_pct != null && item.pure_profit_pct >= (threshold ?? 0)
+            return (
+              <tr key={item.id} style={{
+                background: item.in_stock ? 'rgba(30,41,59,0.4)' : 'transparent',
+                opacity: item.in_stock ? 1 : 0.6,
+                boxShadow: good ? 'inset 3px 0 0 #4ade80' : 'none',
+              }}>
+                <td style={{ ...COL.td, maxWidth: '340px' }}>
+                  <a href={costcoUrl(item)} target="_blank" rel="noopener noreferrer"
+                    style={{ color: '#93c5fd', textDecoration: 'none', fontSize: '13px', lineHeight: 1.3 }}>
+                    {item.product_name}
                   </a>
-                ) : (
-                  <span style={{ color: '#334155' }}>—</span>
-                )}
-                {item.pure_bid != null && (
-                  <div style={{ color: '#334155', fontSize: '10px' }}>bid {fmt(item.pure_bid)}</div>
-                )}
-              </td>
-              <td style={{ ...COL.td, textAlign: 'right' }}>
-                {item.pure_profit_usd != null ? (
-                  <div>
-                    <span style={{ color: item.pure_profit_usd >= 0 ? '#4ade80' : '#f87171', fontWeight: 600 }}>
-                      {item.pure_profit_usd >= 0 ? '+' : ''}{fmt(item.pure_profit_usd)}
-                    </span>
-                    <div style={{ color: item.pure_profit_pct >= 0 ? '#4ade80' : '#f87171', fontSize: '11px' }}>
-                      {fmtPct(item.pure_profit_pct)}
-                    </div>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
+                    <MetalBadge metal={item.metal} itemType={item.item_type} />
+                    {item.weight_oz && <span style={{ color: '#475569', fontSize: '11px' }}>{fmtOz(item.weight_oz)}</span>}
                   </div>
-                ) : (
-                  <span style={{ color: '#334155' }}>—</span>
-                )}
-              </td>
-              {showExtra && (
-                <td style={{ ...COL.td, textAlign: 'right', color: '#94a3b8' }}>
-                  {fmt(item.spot_value_usd)}
                 </td>
-              )}
-              <PremiumCell pct={item.premium_pct} usd={item.premium_usd} />
-              {showExtra && <PremiumCell pct={item.ai_premium_pct} usd={item.ai_premium_usd} />}
-              <td style={COL.td}>
-                <StockBadge inStock={item.in_stock} lastInStock={item.last_in_stock} />
-              </td>
-              <td style={{ ...COL.td, color: '#475569', fontSize: '11px', whiteSpace: 'nowrap' }}>
-                {fmtDate(item.last_checked)}
-              </td>
-            </tr>
-          ))}
+                <td style={{ ...COL.td, textAlign: 'right', color: '#e2e8f0', fontWeight: 500 }}>{fmt(item.last_price)}</td>
+                <td style={{ ...COL.td, textAlign: 'right' }}>
+                  <ResalePct pct={item.pure_profit_pct} usd={item.pure_profit_usd} threshold={threshold} />
+                </td>
+                <td style={{ ...COL.td, textAlign: 'right' }}>
+                  {item.pure_net_proceeds != null ? (
+                    <a href={item.pure_url} target="_blank" rel="noopener noreferrer"
+                      style={{ color: '#94a3b8', textDecoration: 'none' }}>{fmt(item.pure_net_proceeds)}</a>
+                  ) : <span style={{ color: '#334155' }}>—</span>}
+                  {item.pure_bid != null && <div style={{ color: '#334155', fontSize: '10px' }}>bid {fmt(item.pure_bid)}</div>}
+                </td>
+                {hasDealer && (
+                  <td style={{ ...COL.td, textAlign: 'right' }}>
+                    {item.ai_price ? (
+                      <span style={{ color: item.ai_current_status === 'stale' ? '#475569' : '#94a3b8' }}>{fmt(item.ai_price)}</span>
+                    ) : <span style={{ color: '#334155' }}>—</span>}
+                    {item.ai_last_seen && (
+                      <div style={{ ...aiAgeStyle(item.ai_last_seen), fontSize: '10px' }}>
+                        {item.ai_current_status === 'stale' ? '⚠ ' : ''}{fmtDate(item.ai_last_seen)}
+                      </div>
+                    )}
+                  </td>
+                )}
+                {hasDealer && (
+                  <td style={{ ...COL.td, textAlign: 'right' }}>
+                    <ResalePct pct={item.profit_pct} usd={item.profit_usd} threshold={threshold} big={false} />
+                  </td>
+                )}
+                {showExtra && <td style={{ ...COL.td, textAlign: 'right', color: '#94a3b8' }}>{fmt(item.spot_value_usd)}</td>}
+                <PremiumCell pct={item.premium_pct} usd={item.premium_usd} />
+                {showExtra && hasDealer && <PremiumCell pct={item.ai_premium_pct} usd={item.ai_premium_usd} />}
+                <td style={COL.td}><StockBadge inStock={item.in_stock} lastInStock={item.last_in_stock} /></td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

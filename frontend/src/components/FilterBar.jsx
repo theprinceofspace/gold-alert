@@ -47,15 +47,6 @@ const styles = {
 
 const METALS = ['gold', 'silver', 'platinum']
 const TYPES = ['bar', 'coin', 'round']
-const SORT_OPTIONS = [
-  { value: 'premium_pct', label: 'Costco Premium %' },
-  { value: 'profit_usd', label: 'AI Profit $' },
-  { value: 'pure_profit_usd', label: 'Pure Profit $' },
-  { value: 'ai_premium_pct', label: 'AI Premium %' },
-  { value: 'price', label: 'Price' },
-  { value: 'last_in_stock', label: 'Last In Stock' },
-]
-
 function Toggle({ active, onClick, children }) {
   return (
     <button
@@ -164,20 +155,6 @@ export default function FilterBar({ filters, onChange }) {
         </div>
       </div>
 
-      <div style={styles.separator} />
-
-      <div style={styles.group}>
-        <span style={styles.label}>Sort By</span>
-        <select
-          style={styles.select}
-          value={filters.sortBy}
-          onChange={e => set('sortBy', e.target.value)}
-        >
-          {SORT_OPTIONS.map(o => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </div>
     </div>
   )
 }

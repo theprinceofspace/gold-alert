@@ -174,6 +174,17 @@ export default function App() {
     } catch {}
   }, [buildQuery, filters])
 
+  const [threshold, setThreshold] = useState(null)
+  const loadThreshold = async () => {
+    try {
+      const r = await fetch('/api/users')
+      if (!r.ok) return
+      const users = await r.json()
+      const cfg = users.flatMap(u => u.alert_configs || []).find(c => c.min_profit_pct != null)
+      setThreshold(cfg ? cfg.min_profit_pct : null)
+    } catch {}
+  }
+
   const loadStatus = async () => {
     try {
       const r = await fetch('/api/status')
@@ -221,8 +232,9 @@ export default function App() {
   useEffect(() => {
     loadItems(filtersRef.current)
     loadStatus()
+    loadThreshold()
     loadSetup()
-    const iv = setInterval(() => { loadItems(filtersRef.current); loadStatus() }, 30_000)
+    const iv = setInterval(() => { loadItems(filtersRef.current); loadStatus(); loadThreshold() }, 30_000)
     return () => clearInterval(iv)
   }, [])
 
@@ -244,11 +256,12 @@ export default function App() {
   }
 
   const inStockCount = data.items.filter(i => i.in_stock).length
+  const telegramOn = !['not_connected', 'disabled', undefined].includes(status?.telegram_listener_status)
 
   return (
     <div style={styles.app}>
-      <header style={styles.header}>
-        <div style={styles.headerLeft}>
+      <header style={{ ...styles.header, ...(isMobile ? { padding: '12px 16px', alignItems: 'flex-start', flexDirection: 'column', gap: '8px' } : {}) }}>
+        <div style={{ ...styles.headerLeft, ...(isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: '6px' } : {}) }}>
           <div style={styles.title}>🥇 Gold Alert</div>
           <SpotPriceBadge />
         </div>
@@ -259,7 +272,7 @@ export default function App() {
             </span>
           )}
           <StatusDot label="Costco" status={status?.costco_poller_status || 'unknown'} />
-          <StatusDot label="Telegram" status={status?.telegram_listener_status || 'unknown'} />
+          {telegramOn && <StatusDot label="Telegram" status={status?.telegram_listener_status || 'unknown'} />}
           <StatusDot label="Pure" status={status?.pure_poller_status || 'unknown'} />
           {!isMobile && (
             <button
@@ -303,9 +316,11 @@ export default function App() {
             <button style={styles.tab(tab === 'items')} onClick={() => setTab('items')}>
               Items {status ? `(${status.in_stock_count}/${status.item_count})` : ''}
             </button>
-            <button style={styles.tab(tab === 'telegram')} onClick={() => setTab('telegram')}>
-              Telegram
-            </button>
+            {telegramOn && (
+              <button style={styles.tab(tab === 'telegram')} onClick={() => setTab('telegram')}>
+                Telegram
+              </button>
+            )}
             <button style={styles.tab(tab === 'history')} onClick={() => setTab('history')}>
               History
             </button>
@@ -330,7 +345,7 @@ export default function App() {
                     {data.items.length} item{data.items.length !== 1 ? 's' : ''} shown
                     {inStockCount > 0 && ` · ${inStockCount} in stock`}
                   </div>
-                  <ItemTable items={data.items} />
+                  <ItemTable items={data.items} threshold={threshold} isMobile={isMobile} />
                 </>
               )}
             </>
