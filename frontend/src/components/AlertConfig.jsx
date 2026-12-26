@@ -326,9 +326,12 @@ export default function AlertConfig() {
             </div>
             <div style={s.row}>
               <div style={{ flex: 1 }}>
-                <div style={{ ...s.label, marginBottom: '4px' }}>Min Profit % (Costco→AI)</div>
-                <input style={s.input} type="number" placeholder="e.g. 2" value={config.min_profit_pct}
+                <div style={{ ...s.label, marginBottom: '4px' }}>Min Resale % (vs Pure or dealer bid)</div>
+                <input style={s.input} type="number" step="0.1" placeholder="e.g. -2" value={config.min_profit_pct}
                   onChange={e => set('min_profit_pct', e.target.value)} />
+                <div style={{ color: '#64748b', fontSize: '11px', marginTop: '4px' }}>
+                  Negative is fine: -2 means alert when you'd lose less than 2% reselling.
+                </div>
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ ...s.label, marginBottom: '4px' }}>High Priority Below Premium %</div>

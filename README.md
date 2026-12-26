@@ -6,10 +6,11 @@ Gold Alert is free and open source, and it runs on your own hardware as a single
 
 ## What it does
 
-- **Tracks Costco bullion** (stock and price), refreshed every 5 minutes
+- **Tracks Costco bullion** (stock and price), refreshed every 2 minutes
 - **Calculates the premium over spot** for every item, color coded from "below spot" to 12%+
 - **Shows resale value** using the current highest bid on CollectPure, so you can see estimated profit after fees
-- **Sends phone alerts through Pushover** when an item matches your rules (metal, type, price range, max premium, in stock only), at most once an hour per item
+- **Sends phone alerts through Pushover** when an item matches your rules (metal, type, size, price range, max premium, minimum resale %, in stock only), at most once an hour per item
+- **Tells you if a price source stops working** for an hour, so silence never just means "nothing in stock". One alert when it goes down, a reminder at most every 12 hours, and one when it's back
 - **Built for one person, with room for more:** add others with their own rules and Pushover accounts if you like
 - **Optional:** dealer buy prices from the "AI - Precious Metals Alerts" Telegram channel
 
@@ -75,7 +76,7 @@ Everything works with the defaults. Optional settings in `.env` (see [`.env.exam
 | Setting | Default | What it does |
 |---|---|---|
 | `ADMIN_PASSWORD` | blank | Password for the web UI |
-| `POLL_INTERVAL_MINUTES` | 5 | How often Costco is checked |
+| `POLL_INTERVAL_MINUTES` | 2 | How often Costco is checked |
 | `PURE_POLL_INTERVAL_MINUTES` | 15 | How often CollectPure bids are checked |
 | `PURE_SELLER_FEE_PCT` | 0.75 | Fee subtracted when estimating resale profit |
 | `HIGH_PRIORITY_PREMIUM_THRESHOLD_PCT` | 3.0 | Premiums at or below this get high-priority alerts |

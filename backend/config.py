@@ -4,7 +4,7 @@ from typing import Optional
 
 
 class Settings(BaseSettings):
-    POLL_INTERVAL_MINUTES: int = 5
+    POLL_INTERVAL_MINUTES: int = 2
     SPOT_CACHE_MINUTES: int = 15
     TELEGRAM_POLL_SECONDS: int = 60
     PURE_POLL_INTERVAL_MINUTES: int = 15

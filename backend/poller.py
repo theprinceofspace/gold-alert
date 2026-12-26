@@ -123,6 +123,8 @@ async def fetch_spot_price(db=None) -> Optional[dict]:
         }
         _spot_cache["data"] = result
         _spot_cache["fetched_at"] = now
+        if result.get("gold"):
+            _spot_cache["last_ok"] = now
 
         if db is not None:
             from backend import crud
@@ -179,10 +181,25 @@ async def poll_costco(db, app_state: dict):
     except Exception as e:
         logger.error(f"Failed to fetch Costco items: {e}")
         app_state["costco_poller_status"] = "error"
+        from backend import health
+        await health.record(db, "costco", False, "it isn't responding")
         return
 
     spot = await fetch_spot_price(db)
     now = datetime.utcnow()
+
+    # Health: is the tracker still checking Costco, and are spot prices coming in?
+    from backend import health
+    checked = [d for d in (parse_costco_datetime(r.get("LastChecked")) for r in raw_items) if d]
+    if checked:
+        age_min = (now - max(checked)).total_seconds() / 60
+        logger.info(f"Tracker last checked Costco {age_min:.0f} min ago")
+        await health.record(db, "costco", age_min < 60, f"it hasn't checked Costco in {age_min / 60:.0f} hours")
+    else:
+        await health.record(db, "costco", bool(raw_items), "it returned no items")
+    last_spot = _spot_cache.get("last_ok")
+    await health.record(db, "spot", bool(last_spot and (now - last_spot).total_seconds() < 1800),
+                        "showing the last known prices")
 
     from backend import crud, notifier
     from backend.pure_products import get_pure_url
